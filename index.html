@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>缝纫裁料&成品台账</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system}
+body{padding:16px;background:#f7f7f9;max-width:620px;margin:0 auto;color:#222;padding-bottom:120px}
+.box{background:#fff;border-radius:14px;padding:16px;margin-bottom:16px}
+h3{margin:0 0 14px;font-size:17px}
+.row{display:flex;gap:10px;margin-bottom:12px}
+.item{flex:1}
+label{display:block;font-size:14px;color:#555;margin-bottom:6px}
+input,select{width:100%;border:1px solid #e2e2e6;padding:11px;border-radius:10px;font-size:16px;background:#fafafa}
+button{border:none;border-radius:10px;font-size:16px;touch-action:manipulation;cursor:pointer;}
+.card-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.prod-card{background:#fff;border-radius:12px;padding:16px;text-align:center;box-shadow:0 1px 3px #00000008;}
+.prod-name{font-size:15px;margin-bottom:6px}
+.prod-num-input{width:100px;font-size:36px;font-weight:bold;color:#dd2e44;text-align:center;border:none;background:transparent;outline:none;}
+.btn-group{display:flex;gap:8px;justify-content:center;margin-top:8px}
+.btn-min,.btn-add,.btn-del{width:46px;height:46px;font-size:18px;background:#f8f8fa}
+.btn-del{color:#999;background:transparent}
+.clearfix{display:flex;justify-content:flex-end;margin-bottom:16px;}
+.btn-add-type{padding:10px 14px;background:#fef2f7;color:#d6336c;}
+.btn-calc{width:100%;padding:13px;background:#2563eb;color:#fff;margin-top:8px}
+.btn-add-record{width:100%;padding:13px;background:#059669;color:#fff;margin-top:8px}
+.result{background:#eff6ff;padding:14px;border-radius:10px;margin:12px 0;line-height:1.8}
+.record-item{border-bottom:1px solid #eee;padding:12px;display:flex;justify-content:space-between;align-items:center}
+.type-tag{display:inline-block;font-size:12px;background:#e1eaff;color:#2563eb;padding:2px 6px;border-radius:4px;margin-right:6px}
+.prod-num-input::-webkit-outer-spin-button,.prod-num-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.prod-num-input[type="number"]{-moz-appearance:textfield;}
+</style>
+</head>
+<body>
+<div class="box">
+<h3>📏 布料裁剪计算器（单位：厘米cm）</h3>
+<div class="row">
+<div class="item">
+<label>布料幅宽(cm)</label>
+<input type="number" id="clothW" placeholder="例如150">
+</div>
+<div class="item">
+<label>布料总长(cm)</label>
+<input type="number" id="clothL" placeholder="例如1000">
+</div>
+</div>
+<div class="row">
+<div class="item">
+<label>裁片长(cm)</label>
+<input type="number" id="partL" placeholder="60">
+</div>
+<div class="item">
+<label>裁片宽(cm)</label>
+<input type="number" id="partW" placeholder="40">
+</div>
+</div>
+<button class="btn-calc" onclick="calc()">开始计算</button>
+<div class="result" id="result"></div>
+</div>
+
+<h3>总成品库存</h3>
+<div class="card-grid" id="cardContainer"></div>
+
+<div class="clearfix">
+<button class="btn-add-type" onclick="addNewType()">+ 添加成品品类</button>
+</div>
+
+<div class="box">
+<h3>📋 新增生产记录</h3>
+<div class="row">
+<div class="item">
+<label>品类</label>
+<select id="recordType"></select>
+</div>
+<div class="item">
+<label>数量</label>
+<input type="number" id="recordNum" min="1" value="1">
+</div>
+</div>
+<button class="btn-add-record" onclick="addRecord()">确认添加记录</button>
+</div>
+
+<div class="box">
+<h3>历史台账</h3>
+<div id="recordList"></div>
+</div>
+
+<script>
+let storageKey = "sewingData";
+let data = JSON.parse(localStorage.getItem(storageKey)) || {
+    today:{
+        "大肠发圈":0,
+        "方巾发圈":0,
+        "口金包":0,
+        "挂件":0,
+        "杯垫":0,
+        "书签":0
+    },
+    records:[]
+};
+
+function calc(){
+    const clothW = Number(document.getElementById('clothW').value);
+    const clothL = Number(document.getElementById('clothL').value);
+    const partL = Number(document.getElementById('partL').value);
+    const partW = Number(document.getElementById('partW').value);
+    if(!clothW||!clothL||!partL||!partW){
+        alert('请完整填写所有尺寸');
+        return;
+    }
+    const plan1W = Math.floor(clothW / partW);
+    const plan1L = Math.floor(clothL / partL);
+    const plan1 = plan1W * plan1L;
+
+    const plan2W = Math.floor(clothW / partL);
+    const plan2L = Math.floor(clothL / partW);
+    const plan2 = plan2W * plan2L;
+    const maxPieces = Math.max(plan1, plan2);
+    document.getElementById('result').innerHTML = `正向摆放：${plan1}片<br>旋转摆放：${plan2}片<br>✅ 最优排版最多可裁：<strong>${maxPieces}</strong>片`;
+}
+
+function renderCards(){
+    const wrap = document.getElementById("cardContainer");
+    let html = "";
+    const todayData = data.today;
+    for(let name in todayData){
+        let num = todayData[name];
+        html += `
+        <div class="prod-card">
+            <div class="prod-name">${name}</div>
+            <input class="prod-num-input" type="number" min="0" value="${num}" onchange="updateNum('${name}',this.value)">
+            <div class="btn-group">
+                <button class="btn-min" onclick="changeNum('${name}',-1)">-</button>
+                <button class="btn-add" onclick="changeNum('${name}',1)">+</button>
+                <button class="btn-del" onclick="delType('${name}')">✕</button>
+            </div>
+        </div>`;
+    }
+    wrap.innerHTML = html;
+    refreshSelect();
+}
+
+function refreshSelect(){
+    const sel = document.getElementById("recordType");
+    sel.innerHTML = "";
+    for(let name in data.today){
+        sel.innerHTML += `<option value="${name}">${name}</option>`;
+    }
+}
+
+function changeNum(name, delta){
+    data.today[name] = Math.max(0, data.today[name] + delta);
+    saveData();renderCards();
+}
+function updateNum(name, val){
+    data.today[name] = Math.max(0, Number(val)||0);
+    saveData();renderCards();
+}
+function delType(name){
+    if(confirm(`确定删除品类【${name}】？库存数据清空`)){
+        delete data.today[name];
+        saveData();renderCards();
+    }
+}
+function addNewType(){
+    let name = prompt("输入新品类名称：");
+    if(!name||!name.trim())return;
+    name = name.trim();
+    if(data.today[name]){alert("品类已存在");return;}
+    data.today[name] = 0;
+    saveData();renderCards();
+}
+
+function addRecord(){
+    const type = document.getElementById('recordType').value;
+    const num = Number(document.getElementById('recordNum').value);
+    if(!num||num<=0){alert("填写有效数量");return;}
+    data.today[type] += num;
+    data.records.unshift({type,num,time:new Date().toLocaleString()});
+    saveData();renderCards();renderRecordList();
+    document.getElementById('recordNum').value = 1;
+}
+
+function renderRecordList(){
+    const listDom = document.getElementById("recordList");
+    if(data.records.length===0){
+        listDom.innerHTML = '<div style="padding:12px;color:#777">暂无生产记录</div>';
+        return;
+    }
+    let html = "";
+    data.records.forEach((item,idx)=>{
+        html += `
+        <div class="record-item">
+            <span><span class="type-tag">${item.type}</span>+${item.num}件 ${item.time}</span>
+            <button class="btn-del" onclick="delRecord(${idx})">删除</button>
+        </div>`;
+    });
+    listDom.innerHTML = html;
+}
+function delRecord(idx){
+    data.records.splice(idx,1);
+    saveData();renderRecordList();
+}
+function saveData(){
+    localStorage.setItem(storageKey,JSON.stringify(data));
+}
+
+renderCards();
+renderRecordList();
+</script>
+</html>
